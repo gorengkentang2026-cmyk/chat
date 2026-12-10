@@ -1,31 +1,64 @@
 name: Build iOS App (OmniChat)
 
 on:
+  push:
+    branches: [ main, master ]
   workflow_dispatch:
 
 jobs:
   build-ios:
-    runs-on: macos-latest
+    name: Build Unsigned iOS IPA
+    runs-on: macos-13
+
     steps:
-      - name: Checkout
+      - name: Checkout repository
         uses: actions/checkout@v4
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
-          distribution: 'zulu'
+          distribution: temurin
           java-version: '17'
 
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v3
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
 
-      - name: Build iOS App
+      - name: Build KMP Shared Framework for iOS (iosArm64)
+        run: gradle :shared:linkReleaseFrameworkIosArm64 --no-daemon
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode Project
+        working-directory: iosApp
+        run: xcodegen generate
+
+      - name: Build Unsigned iOS App
+        working-directory: iosApp
         run: |
-          cd iosApp
-          xcodebuild -project iosApp.xcodeproj -scheme iosApp -sdk iphoneos -configuration Release CODE_SIGNING_ALLOWED=NO
+          xcodebuild \
+            -project OmniChat.xcodeproj \
+            -scheme OmniChat \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
 
-      - name: Upload iOS App
+      - name: Package Unsigned IPA
+        working-directory: iosApp
+        run: |
+          mkdir -p Payload
+          cp -r build/Build/Products/Release-iphoneos/OmniChat.app Payload/
+          zip -r OmniChat-unsigned.ipa Payload
+
+      - name: Upload iOS IPA Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ios-app
-          path: iosApp/build/Build/Products/Release-iphoneos/*.app
+          name: OmniChat-iOS-Unsigned-IPA
+          path: iosApp/OmniChat-unsigned.ipa
+          retention-days: 14
