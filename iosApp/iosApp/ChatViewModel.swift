@@ -128,7 +128,7 @@ final class ChatViewModel: ObservableObject {
         self.bridge = bridge
         self.p2pTransport = p2p
         self.engine = engine
-        self.uiState = engine.uiState.value
+        self.uiState = engine.uiState.value as! ChatUiState
 
         self.cancellable = engine.observeState { [weak self] newState in
             DispatchQueue.main.async {
